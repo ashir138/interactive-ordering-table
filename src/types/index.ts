@@ -289,6 +289,34 @@ export interface RecordPaymentPayload {
   reference?: string;
 }
 
+// ─── Client-side cart types ───────────────────────────────────────────────
+
+export interface CartItemModifier {
+  modifierId: string;
+  modifier: Modifier;
+  priceAdjustment: number;
+}
+
+export interface CartItem {
+  localId: string;
+  menuItemId: string;
+  menuItem: MenuItem & { modifierGroups: ModifierGroupWithModifiers[] };
+  quantity: number;
+  basePrice: number;
+  modifierTotal: number;
+  unitPrice: number;
+  selectedModifiers: CartItemModifier[];
+  notes: string;
+}
+
+// Table context returned by the QR resolution API
+export interface TableContext {
+  table: { id: string; number: number; label: string | null; isActive: boolean };
+  outlet: { id: string; name: string; autoConfirmOrders: boolean };
+  restaurant: { id: string; name: string; slug: string; currency: string; theme: RestaurantTheme | null; logoUrl: string | null };
+  categories: (MenuCategory & { items: (MenuItem & { modifierGroups: ModifierGroupWithModifiers[] })[] })[];
+}
+
 // ─── API Response (unchanged pattern) ─────────────────────────────────────
 
 export interface ApiSuccess<T> {
