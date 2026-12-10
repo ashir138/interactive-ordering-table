@@ -98,6 +98,7 @@ export interface User {
 export interface AuthPayload {
   userId: string;
   restaurantId: string;
+  restaurantSlug: string;
   role: UserRole;
 }
 

@@ -2,23 +2,29 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Lock, ChefHat, Settings2 } from "lucide-react";
+import { Lock, Mail } from "lucide-react";
+import type { ApiResponse } from "@/types";
+
+interface LoginData {
+  user: { id: string; name: string; email: string; role: string };
+  restaurant: { id: string; name: string; slug: string };
+  redirectTo: string;
+}
 
 function LoginForm() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const from = searchParams.get("from") ?? "/admin";
-  const isKitchen = from.startsWith("/kitchen");
-  const role = isKitchen ? "kitchen" : "admin";
+  const from = searchParams.get("from");
 
-  const [passphrase, setPassphrase] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!passphrase.trim()) return;
+    if (!email.trim() || !password) return;
     setLoading(true);
     setError(null);
 
@@ -26,14 +32,16 @@ function LoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ passphrase: passphrase.trim(), role }),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
-      const data = await res.json();
+      const data: ApiResponse<LoginData> = await res.json();
 
       if (data.success) {
-        router.push(from);
+        // Honour the original destination if it belongs to the right restaurant
+        const destination = from ?? data.data.redirectTo;
+        router.push(destination);
       } else {
-        setError(data.message ?? "Invalid passphrase.");
+        setError((data as { message?: string }).message ?? "Invalid email or password.");
       }
     } catch {
       setError("Network error — please retry.");
@@ -42,64 +50,56 @@ function LoginForm() {
     }
   }
 
-  const RoleIcon = isKitchen ? ChefHat : Settings2;
-  const accentClass = isKitchen ? "text-cheese" : "text-ember";
-  const borderActive = isKitchen
-    ? "focus:border-cheese focus:ring-cheese/20"
-    : "focus:border-ember focus:ring-ember/20";
-  const btnClass = isKitchen
-    ? "bg-cheese hover:bg-amber-300 text-void"
-    : "bg-ember hover:bg-cheese text-void";
-
   return (
     <div className="min-h-screen bg-void text-cream flex flex-col items-center justify-center px-4">
-      {/* Brand */}
       <div className="mb-10 text-center">
         <p className="text-[10px] font-mono uppercase tracking-[0.35em] text-smoke mb-3">
-          Pizza3.14π — Staff Access
+          Restaurant Platform — Staff Access
         </p>
-        <h1 className="text-4xl md:text-5xl font-bold tracking-tight">
-          Pizza{" "}
-          <span className="font-serif italic text-gradient-pizza">3.14π</span>
+        <h1 className="text-4xl md:text-5xl font-bold tracking-tight text-cream">
+          Welcome back
         </h1>
       </div>
 
-      {/* Card */}
       <div className="w-full max-w-sm bg-glass border border-ash rounded-2xl p-8 shadow-2xl">
-        {/* Role header */}
-        <div className="flex items-center gap-3 mb-8">
-          <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${isKitchen ? "bg-cheese/15" : "bg-ember/15"}`}>
-            <RoleIcon className={`w-5 h-5 ${accentClass}`} aria-hidden />
-          </div>
-          <div>
-            <p className={`text-[10px] font-mono uppercase tracking-widest ${accentClass}`}>
-              {isKitchen ? "Kitchen" : "Admin"} Access
-            </p>
-            <p className="text-sm text-cream/60">Enter your passphrase</p>
-          </div>
-        </div>
-
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label
-              htmlFor="passphrase"
-              className="block text-xs font-mono uppercase tracking-widest text-smoke mb-2"
+              htmlFor="email"
+              className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-widest text-smoke mb-2"
             >
-              <Lock className="inline w-3 h-3 mr-1.5 -mt-0.5" aria-hidden />
-              Passphrase
+              <Mail className="w-3 h-3" aria-hidden />
+              Email
             </label>
             <input
-              id="passphrase"
+              id="email"
+              type="email"
+              value={email}
+              onChange={(e) => { setEmail(e.target.value); setError(null); }}
+              placeholder="you@restaurant.com"
+              autoComplete="email"
+              required
+              className={`w-full bg-void border rounded-xl px-4 py-3 text-cream text-sm placeholder:text-smoke/50 outline-none transition-all focus:border-ember focus:ring-2 focus:ring-ember/20 ${error ? "border-red-500" : "border-ash"}`}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="password"
+              className="flex items-center gap-1.5 text-xs font-mono uppercase tracking-widest text-smoke mb-2"
+            >
+              <Lock className="w-3 h-3" aria-hidden />
+              Password
+            </label>
+            <input
+              id="password"
               type="password"
-              value={passphrase}
-              onChange={(e) => {
-                setPassphrase(e.target.value);
-                setError(null);
-              }}
-              placeholder="Enter demo passphrase"
+              value={password}
+              onChange={(e) => { setPassword(e.target.value); setError(null); }}
+              placeholder="Your password"
               autoComplete="current-password"
               required
-              className={`w-full bg-void border border-ash rounded-xl px-4 py-3 text-cream text-sm placeholder:text-smoke/50 outline-none transition-all focus:ring-2 ${borderActive} ${error ? "border-red-500" : ""}`}
+              className={`w-full bg-void border rounded-xl px-4 py-3 text-cream text-sm placeholder:text-smoke/50 outline-none transition-all focus:border-ember focus:ring-2 focus:ring-ember/20 ${error ? "border-red-500" : "border-ash"}`}
             />
           </div>
 
@@ -111,31 +111,20 @@ function LoginForm() {
 
           <button
             type="submit"
-            disabled={loading || !passphrase.trim()}
-            className={`w-full py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed ${btnClass}`}
+            disabled={loading || !email.trim() || !password}
+            className="w-full py-3 rounded-xl forno-cta text-void font-bold text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            {loading
-              ? "Verifying…"
-              : `Enter ${isKitchen ? "Kitchen" : "Admin"} →`}
+            {loading ? "Signing in…" : "Sign In →"}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-[11px] text-cream/30 font-mono">
-          Demo credentials only — not for production.
+        <p className="mt-6 text-center text-xs text-smoke">
+          New restaurant?{" "}
+          <a href="/register" className="text-ember underline underline-offset-2 hover:opacity-80">
+            Create an account
+          </a>
         </p>
       </div>
-
-      {/* Switch role hint */}
-      <p className="mt-6 text-xs text-smoke">
-        Need{" "}
-        <a
-          href={`/login?from=${isKitchen ? "/admin" : "/kitchen"}`}
-          className={`underline underline-offset-2 ${accentClass} hover:opacity-80`}
-        >
-          {isKitchen ? "admin" : "kitchen"} access
-        </a>{" "}
-        instead?
-      </p>
     </div>
   );
 }

@@ -1,66 +1,86 @@
+// Auth middleware for protected routes.
+// Runs on the Next.js Edge runtime — only uses Web Crypto (no Node.js built-ins).
+//
+// Protected route patterns:
+//   /{slug}/admin/*   → OWNER or MANAGER
+//   /{slug}/kitchen   → OWNER, MANAGER, KITCHEN_STAFF, WAITER
+//
+// Flow:
+//   1. Extract first two path segments: [slug, section]
+//   2. Skip if section is not "admin" or "kitchen"
+//   3. Read JWT from "auth_token" httpOnly cookie
+//   4. Verify JWT signature and expiry
+//   5. Assert JWT restaurantSlug matches URL slug
+//   6. Assert role is in allowed set for this section
+//   7. Redirect to /login on any failure
+
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { verifyJWTEdge } from "@/lib/jwt-edge";
 
-// Auth gate for /kitchen and /admin routes.
-// Uses Web Crypto API (crypto.subtle) — compatible with Next.js Edge runtime.
-// Cookie value = SHA-256(role:AUTH_SECRET), set by POST /api/auth/login.
+const AUTH_COOKIE = "auth_token";
+const ADMIN_ROLES = ["OWNER", "MANAGER"];
+const KITCHEN_ROLES = ["OWNER", "MANAGER", "KITCHEN_STAFF", "WAITER"];
 
-const KITCHEN_COOKIE = "pizza314_kitchen_auth";
-const ADMIN_COOKIE   = "pizza314_admin_auth";
-
-/** Compute expected cookie value using Web Crypto API (Edge-compatible). */
-async function expectedCookieValue(role: "kitchen" | "admin"): Promise<string> {
-  const secret = process.env.AUTH_SECRET ?? "dev-secret-change-me";
-  const input  = `${role}:${secret}`;
-  const data   = new TextEncoder().encode(input);
-  const buffer = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(buffer))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
+// Top-level path segments that are never restaurant slugs
+const NON_SLUG_SEGMENTS = new Set([
+  "api",
+  "login",
+  "register",
+  "_next",
+  "assets",
+  "public",
+  "favicon.ico",
+]);
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (pathname.startsWith("/kitchen")) {
-    const cookie = request.cookies.get(KITCHEN_COOKIE);
-    if (!cookie?.value) {
-      return NextResponse.redirect(
-        new URL(`/login?from=${encodeURIComponent(pathname)}`, request.url),
-      );
-    }
-    // Validate cookie value to prevent trivial forgery
-    const expected = await expectedCookieValue("kitchen");
-    if (cookie.value !== expected) {
-      const res = NextResponse.redirect(
-        new URL(`/login?from=${encodeURIComponent(pathname)}`, request.url),
-      );
-      res.cookies.set(KITCHEN_COOKIE, "", { maxAge: 0, path: "/" });
-      return res;
-    }
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length < 2) return NextResponse.next();
+
+  const [slug, section] = segments;
+
+  if (NON_SLUG_SEGMENTS.has(slug)) return NextResponse.next();
+  if (section !== "admin" && section !== "kitchen") return NextResponse.next();
+
+  const allowedRoles = section === "admin" ? ADMIN_ROLES : KITCHEN_ROLES;
+
+  const loginUrl = new URL(
+    `/login?from=${encodeURIComponent(pathname)}`,
+    request.url,
+  );
+
+  const token = request.cookies.get(AUTH_COOKIE)?.value;
+  if (!token) return NextResponse.redirect(loginUrl);
+
+  const payload = await verifyJWTEdge(token);
+
+  if (!payload) {
+    const res = NextResponse.redirect(loginUrl);
+    res.cookies.set(AUTH_COOKIE, "", { maxAge: 0, path: "/" });
+    return res;
   }
 
-  if (pathname.startsWith("/admin")) {
-    const cookie = request.cookies.get(ADMIN_COOKIE);
-    if (!cookie?.value) {
+  // JWT must belong to the restaurant in the URL
+  if (payload.restaurantSlug !== slug) {
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Role check
+  if (!allowedRoles.includes(payload.role)) {
+    // Kitchen-only staff trying to reach admin → send to their kitchen
+    if (section === "admin" && KITCHEN_ROLES.includes(payload.role)) {
       return NextResponse.redirect(
-        new URL(`/login?from=${encodeURIComponent(pathname)}`, request.url),
+        new URL(`/${slug}/kitchen`, request.url),
       );
     }
-    // Validate cookie value
-    const expected = await expectedCookieValue("admin");
-    if (cookie.value !== expected) {
-      const res = NextResponse.redirect(
-        new URL(`/login?from=${encodeURIComponent(pathname)}`, request.url),
-      );
-      res.cookies.set(ADMIN_COOKIE, "", { maxAge: 0, path: "/" });
-      return res;
-    }
+    return NextResponse.redirect(loginUrl);
   }
 
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/kitchen/:path*", "/admin/:path*"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

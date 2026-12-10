@@ -8,6 +8,7 @@
 
 import { PrismaClient } from "@prisma/client";
 import crypto from "crypto";
+import bcrypt from "bcryptjs";
 
 const db = new PrismaClient();
 
@@ -17,12 +18,6 @@ function sha256(input: string): string {
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
-}
-
-// Simple password hash for seeded staff (bcrypt will replace in auth module)
-// Using SHA-256 for seed only — real auth will use bcrypt
-function hashPassword(password: string): string {
-  return sha256(`seed:${password}`);
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
@@ -68,6 +63,9 @@ async function main() {
 
   console.log("  → Seeding Restaurant 1: Forno Pizza...");
 
+  // Pre-hash demo password with bcrypt (matches what the auth system expects)
+  const demoPasswordHash = await bcrypt.hash("demo1234", 12);
+
   const forno = await db.restaurant.create({
     data: {
       name: "Forno Pizza",
@@ -110,7 +108,7 @@ async function main() {
     data: {
       restaurantId: forno.id,
       email: "owner@fornopizza.com",
-      passwordHash: hashPassword("demo1234"),
+      passwordHash: demoPasswordHash,
       name: "Hassan Raza",
       role: "OWNER",
     },
@@ -119,7 +117,7 @@ async function main() {
     data: {
       restaurantId: forno.id,
       email: "kitchen@fornopizza.com",
-      passwordHash: hashPassword("demo1234"),
+      passwordHash: demoPasswordHash,
       name: "Chef Bilal",
       role: "KITCHEN_STAFF",
     },
@@ -128,7 +126,7 @@ async function main() {
     data: {
       restaurantId: forno.id,
       email: "waiter@fornopizza.com",
-      passwordHash: hashPassword("demo1234"),
+      passwordHash: demoPasswordHash,
       name: "Usman Ali",
       role: "WAITER",
     },
@@ -802,7 +800,7 @@ async function main() {
     data: {
       restaurantId: chai.id,
       email: "owner@chaibites.com",
-      passwordHash: hashPassword("demo1234"),
+      passwordHash: demoPasswordHash,
       name: "Fatima Malik",
       role: "OWNER",
     },
@@ -811,7 +809,7 @@ async function main() {
     data: {
       restaurantId: chai.id,
       email: "staff@chaibites.com",
-      passwordHash: hashPassword("demo1234"),
+      passwordHash: demoPasswordHash,
       name: "Zara Ahmed",
       role: "WAITER",
     },
