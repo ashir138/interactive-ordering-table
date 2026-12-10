@@ -32,8 +32,8 @@ const hanken = Hanken_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "Pizza3.14 — Tabletop Pizza Ordering",
-  description: "Build your perfect pizza, track your order live.",
+  title: "Restaurant Platform — Interactive Ordering & Management",
+  description: "White-label restaurant ordering, kitchen management, and billing platform.",
 };
 
 export default function RootLayout({

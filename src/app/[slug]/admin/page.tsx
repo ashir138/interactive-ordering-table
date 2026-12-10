@@ -5,5 +5,5 @@ interface Props {
 }
 
 export default function SlugAdminPage({ params }: Props) {
-  redirect(`/${params.slug}/admin/overview`);
+  redirect(`/${params.slug}/admin/menu`);
 }

@@ -6,19 +6,24 @@ import { prisma } from "@/lib/prisma";
 import { ok, fail } from "@/lib/api-response";
 import { STATUS_SEQUENCE } from "@/types";
 import { getIO, rooms } from "@/lib/socket-server";
+import { requireRole, isAuthError } from "@/lib/route-auth";
 
 export const dynamic = "force-dynamic";
 
 export async function PATCH(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { id: string } },
 ) {
+  const auth = requireRole(req, "OWNER", "MANAGER", "KITCHEN_STAFF", "WAITER");
+  if (isAuthError(auth)) return auth;
+
   const order = await prisma.order.findUnique({
     where: { id: params.id },
     include: { outlet: { select: { restaurantId: true } } },
   });
 
   if (!order) return fail("Order not found", [], 404);
+  if (order.outlet.restaurantId !== auth.restaurantId) return fail("Not found", [], 404);
   if (order.status === "SERVED") return fail("Order is already served", [], 400);
   if (order.status === "CANCELLED") return fail("Order is cancelled", [], 400);
 

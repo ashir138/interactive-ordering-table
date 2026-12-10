@@ -37,7 +37,7 @@ app.prepare().then(() => {
   initSocketServer(httpServer);
 
   httpServer.listen(port, hostname, () => {
-    console.log(`> Pizza3.14 ready on http://${hostname}:${port}`);
+    console.log(`> Restaurant Platform ready on http://${hostname}:${port}`);
     console.log(`> Mode: ${dev ? "development" : "production"}`);
   });
 });
