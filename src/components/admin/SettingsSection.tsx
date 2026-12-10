@@ -1,266 +1,214 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  Database,
-  Wifi,
-  WifiOff,
-  Eye,
-  EyeOff,
-  Lock,
-  Globe,
-  Shield,
-  Key,
-} from "lucide-react";
-import { getSocket } from "@/lib/socket-client";
+import type { ApiResponse } from "@/types";
 
-type SocketStatus = "connecting" | "connected" | "disconnected";
-
-const SOCKET_META: Record<SocketStatus, { label: string; color: string }> = {
-  connected:    { label: "Live",          color: "text-green-400" },
-  connecting:   { label: "Connecting…",  color: "text-amber-400" },
-  disconnected: { label: "Disconnected", color: "text-red-400" },
-};
-
-const DOT_COLOR: Record<SocketStatus, string> = {
-  connected:    "bg-green-400",
-  connecting:   "bg-amber-400",
-  disconnected: "bg-red-400",
-};
+interface RestaurantSettings {
+  id: string; name: string; description: string | null; phone: string | null;
+  email: string | null; logoUrl: string | null; currency: string; taxRate: number;
+  theme: { primaryColor?: string; accentColor?: string } | null;
+}
+interface OutletSettings {
+  id: string; name: string; address: string | null; phone: string | null; autoConfirmOrders: boolean;
+}
 
 export default function SettingsSection() {
-  const [socketStatus, setSocketStatus] = useState<SocketStatus>("connecting");
-  const [showKitchen, setShowKitchen] = useState(false);
-  const [showAdmin, setShowAdmin] = useState(false);
-  const [appUrl, setAppUrl] = useState("");
+  const [outlet, setOutlet] = useState<OutletSettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savingOutlet, setSavingOutlet] = useState(false);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Restaurant form
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [currency, setCurrency] = useState("PKR");
+  const [taxRate, setTaxRate] = useState("0");
+  const [primaryColor, setPrimaryColor] = useState("24 95% 53%");
+  const [accentColor, setAccentColor] = useState("42 92% 62%");
+
+  // Outlet form
+  const [outletName, setOutletName] = useState("");
+  const [outletAddress, setOutletAddress] = useState("");
+  const [outletPhone, setOutletPhone] = useState("");
+  const [autoConfirm, setAutoConfirm] = useState(true);
 
   useEffect(() => {
-    setAppUrl(window.location.origin);
-
-    const socket = getSocket();
-    setSocketStatus(socket.connected ? "connected" : "connecting");
-
-    function onConnect() {
-      setSocketStatus("connected");
-    }
-    function onDisconnect() {
-      setSocketStatus("disconnected");
-    }
-    function onError() {
-      setSocketStatus("disconnected");
-    }
-
-    socket.on("connect", onConnect);
-    socket.on("disconnect", onDisconnect);
-    socket.on("connect_error", onError);
-
-    return () => {
-      socket.off("connect", onConnect);
-      socket.off("disconnect", onDisconnect);
-      socket.off("connect_error", onError);
-    };
+    fetch("/api/admin/settings")
+      .then(r => r.json())
+      .then((res: ApiResponse<{ restaurant: RestaurantSettings; outlet: OutletSettings | null }>) => {
+        if (res.success) {
+          const r = res.data.restaurant;
+          setName(r.name);
+          setDescription(r.description ?? "");
+          setPhone(r.phone ?? "");
+          setEmail(r.email ?? "");
+          setCurrency(r.currency);
+          setTaxRate(String(Math.round(r.taxRate * 100)));
+          setPrimaryColor(r.theme?.primaryColor ?? "24 95% 53%");
+          setAccentColor(r.theme?.accentColor ?? "42 92% 62%");
+          const o = res.data.outlet;
+          if (o) {
+            setOutlet(o);
+            setOutletName(o.name);
+            setOutletAddress(o.address ?? "");
+            setOutletPhone(o.phone ?? "");
+            setAutoConfirm(o.autoConfirmOrders);
+          }
+        }
+      })
+      .finally(() => setLoading(false));
   }, []);
 
-  const socketMeta = SOCKET_META[socketStatus];
-  const SocketIcon = socketStatus === "connected" ? Wifi : WifiOff;
-  const socketIconColor =
-    socketStatus === "connected"
-      ? "text-green-400"
-      : socketStatus === "connecting"
-        ? "text-amber-400"
-        : "text-red-400";
-  const socketIconBg =
-    socketStatus === "connected"
-      ? "bg-green-500/10"
-      : socketStatus === "connecting"
-        ? "bg-amber-500/10"
-        : "bg-red-500/10";
+  async function saveRestaurant() {
+    setSaving(true); setError(null); setSuccess(null);
+    const res = await fetch("/api/admin/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: name.trim(),
+        description: description.trim() || null,
+        phone: phone.trim() || null,
+        email: email.trim() || null,
+        currency,
+        taxRate: parseFloat(taxRate) / 100,
+        theme: { primaryColor, accentColor },
+      }),
+    });
+    const data = await res.json();
+    if (data.success) setSuccess("Restaurant settings saved.");
+    else setError(data.message ?? "Failed");
+    setSaving(false);
+  }
+
+  async function saveOutlet() {
+    setSavingOutlet(true); setError(null); setSuccess(null);
+    const res = await fetch("/api/admin/settings/outlet", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: outletName.trim(),
+        address: outletAddress.trim() || null,
+        phone: outletPhone.trim() || null,
+        autoConfirmOrders: autoConfirm,
+      }),
+    });
+    const data = await res.json();
+    if (data.success) setSuccess("Outlet settings saved.");
+    else setError(data.message ?? "Failed");
+    setSavingOutlet(false);
+  }
+
+  if (loading) return (
+    <div className="p-6 md:p-8">
+      <h1 className="text-3xl font-bold mb-6">Settings</h1>
+      <div className="space-y-4">{[1,2,3].map(i => <div key={i} className="h-12 rounded-xl bg-glass border border-ash animate-pulse" />)}</div>
+    </div>
+  );
 
   return (
-    <div className="p-6 md:p-8">
-      {/* Header */}
-      <div className="mb-8">
-        <p className="text-[10px] font-mono uppercase tracking-[0.35em] text-cheese mb-2">
-          Configuration
-        </p>
-        <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-smoke mt-1">
-          System status and access configuration.
-        </p>
+    <div className="p-6 md:p-8 max-w-2xl mx-auto space-y-8">
+      <div>
+        <p className="text-[10px] font-mono uppercase tracking-[0.35em] text-cheese mb-2">Configuration</p>
+        <h1 className="text-3xl font-bold">Settings</h1>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-5">
-        {/* System Status Card */}
-        <div className="bg-glass border border-ash rounded-2xl p-6">
-          <p className="text-[10px] font-mono uppercase tracking-widest text-smoke mb-6">
-            System Status
-          </p>
-          <div className="space-y-5">
-            {/* Database */}
-            <div className="flex items-center gap-4">
-              <div className="w-9 h-9 rounded-xl bg-green-500/10 flex items-center justify-center shrink-0">
-                <Database className="w-4 h-4 text-green-400" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-cream">Database</p>
-                <p className="text-[10px] font-mono text-smoke mt-0.5">
-                  PostgreSQL · Supabase
-                </p>
-              </div>
-              <span className="flex items-center gap-1.5 text-xs font-mono text-green-400 shrink-0">
-                <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-                Connected
-              </span>
-            </div>
+      {success && <p className="text-sm text-status-ready bg-status-ready/10 border border-status-ready/30 rounded-xl px-4 py-3">{success}</p>}
+      {error && <p className="text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3">{error}</p>}
 
-            {/* Divider */}
-            <div className="border-t border-ash/50" />
-
-            {/* Socket.io */}
-            <div className="flex items-center gap-4">
-              <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${socketIconBg}`}
-              >
-                <SocketIcon className={`w-4 h-4 ${socketIconColor}`} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-cream">Socket.io</p>
-                <p className="text-[10px] font-mono text-smoke mt-0.5">
-                  Real-time order push
-                </p>
-              </div>
-              <span
-                className={`flex items-center gap-1.5 text-xs font-mono shrink-0 ${socketMeta.color}`}
-              >
-                <span className={`w-2 h-2 rounded-full animate-pulse ${DOT_COLOR[socketStatus]}`} />
-                {socketMeta.label}
-              </span>
-            </div>
-
-            {/* Divider */}
-            <div className="border-t border-ash/50" />
-
-            {/* App URL */}
-            <div className="flex items-center gap-4">
-              <div className="w-9 h-9 rounded-xl bg-ember/10 flex items-center justify-center shrink-0">
-                <Globe className="w-4 h-4 text-ember" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-cream">App URL</p>
-                <p className="text-[10px] font-mono text-smoke mt-0.5 truncate">
-                  {appUrl || "—"}
-                </p>
-              </div>
-            </div>
+      {/* Restaurant Profile */}
+      <section className="bg-glass border border-ash rounded-2xl p-6 space-y-4">
+        <h2 className="font-semibold text-cream">Restaurant Profile</h2>
+        {[
+          { label: "Name", value: name, onChange: setName, placeholder: "Restaurant name" },
+          { label: "Description", value: description, onChange: setDescription, placeholder: "Short description" },
+          { label: "Phone", value: phone, onChange: setPhone, placeholder: "+92 300 0000000" },
+          { label: "Email", value: email, onChange: setEmail, placeholder: "owner@restaurant.com" },
+        ].map(({ label, value, onChange, placeholder }) => (
+          <div key={label}>
+            <label className="block text-xs font-mono uppercase tracking-widest text-smoke mb-1.5">{label}</label>
+            <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+              className="w-full bg-void border border-ash rounded-xl px-4 py-2.5 text-cream text-sm outline-none focus:border-ember" />
+          </div>
+        ))}
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-mono uppercase tracking-widest text-smoke mb-1.5">Currency</label>
+            <input value={currency} onChange={e => setCurrency(e.target.value)} placeholder="PKR"
+              className="w-full bg-void border border-ash rounded-xl px-4 py-2.5 text-cream text-sm outline-none focus:border-ember" />
+          </div>
+          <div>
+            <label className="block text-xs font-mono uppercase tracking-widest text-smoke mb-1.5">Tax Rate (%)</label>
+            <input type="number" min={0} max={100} value={taxRate} onChange={e => setTaxRate(e.target.value)}
+              className="w-full bg-void border border-ash rounded-xl px-4 py-2.5 text-cream text-sm outline-none focus:border-ember" />
           </div>
         </div>
+        <button onClick={saveRestaurant} disabled={saving}
+          className="w-full py-3 rounded-xl forno-cta text-void font-semibold text-sm disabled:opacity-40">
+          {saving ? "Saving…" : "Save Restaurant Settings"}
+        </button>
+      </section>
 
-        {/* Demo Credentials Card */}
-        <div className="bg-glass border border-ash rounded-2xl p-6">
-          <p className="text-[10px] font-mono uppercase tracking-widest text-smoke mb-6">
-            Demo Credentials
-          </p>
-          <div className="space-y-5">
-            {[
-              {
-                role: "Kitchen",
-                passphrase: "kitchen_demo",
-                show: showKitchen,
-                toggle: () => setShowKitchen((v) => !v),
-              },
-              {
-                role: "Admin",
-                passphrase: "admin_demo",
-                show: showAdmin,
-                toggle: () => setShowAdmin((v) => !v),
-              },
-            ].map(({ role, passphrase, show, toggle }, idx) => (
-              <div key={role}>
-                {idx > 0 && <div className="border-t border-ash/50 mb-5" />}
-                <div className="flex items-center gap-4">
-                  <div className="w-9 h-9 rounded-xl bg-ember/10 flex items-center justify-center shrink-0">
-                    <Lock className="w-4 h-4 text-ember" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-cream">{role}</p>
-                    <p className="text-[10px] font-mono text-smoke mt-0.5 tracking-[0.1em]">
-                      {show ? passphrase : "•••••••••••••"}
-                    </p>
-                  </div>
-                  <button
-                    onClick={toggle}
-                    aria-label={show ? `Hide ${role} passphrase` : `Show ${role} passphrase`}
-                    className="p-2 rounded-lg text-smoke hover:text-cream hover:bg-ash/50 transition-all
-                      focus:outline-none focus:ring-2 focus:ring-ember focus:ring-offset-2 focus:ring-offset-void"
-                  >
-                    {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-            ))}
+      {/* Theme */}
+      <section className="bg-glass border border-ash rounded-2xl p-6 space-y-4">
+        <h2 className="font-semibold text-cream">Theme</h2>
+        <p className="text-xs text-smoke">HSL color values (e.g. <code className="font-mono">24 95% 53%</code>)</p>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-mono uppercase tracking-widest text-smoke mb-1.5">Primary Color</label>
+            <input value={primaryColor} onChange={e => setPrimaryColor(e.target.value)}
+              placeholder="24 95% 53%"
+              className="w-full bg-void border border-ash rounded-xl px-4 py-2.5 text-cream text-sm outline-none focus:border-ember font-mono" />
+          </div>
+          <div>
+            <label className="block text-xs font-mono uppercase tracking-widest text-smoke mb-1.5">Accent Color</label>
+            <input value={accentColor} onChange={e => setAccentColor(e.target.value)}
+              placeholder="42 92% 62%"
+              className="w-full bg-void border border-ash rounded-xl px-4 py-2.5 text-cream text-sm outline-none focus:border-ember font-mono" />
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <div className="flex-1 h-10 rounded-xl" style={{ background: `hsl(${primaryColor})` }} />
+          <div className="flex-1 h-10 rounded-xl" style={{ background: `hsl(${accentColor})` }} />
+        </div>
+        <button onClick={saveRestaurant} disabled={saving}
+          className="w-full py-3 rounded-xl forno-cta text-void font-semibold text-sm disabled:opacity-40">
+          {saving ? "Saving…" : "Save Theme"}
+        </button>
+      </section>
 
-            <div className="border-t border-ash/50 pt-4">
-              <p className="text-[10px] font-mono text-smoke/50 leading-relaxed">
-                These passphrases are demo-only. Set{" "}
-                <span className="text-smoke">KITCHEN_PASSPHRASE</span> /{" "}
-                <span className="text-smoke">ADMIN_PASSPHRASE</span> env vars
-                to change them.
-              </p>
+      {/* Outlet */}
+      {outlet && (
+        <section className="bg-glass border border-ash rounded-2xl p-6 space-y-4">
+          <h2 className="font-semibold text-cream">Outlet Settings</h2>
+          {[
+            { label: "Outlet Name", value: outletName, onChange: setOutletName, placeholder: "Main Branch" },
+            { label: "Address", value: outletAddress, onChange: setOutletAddress, placeholder: "123 Street, City" },
+            { label: "Phone", value: outletPhone, onChange: setOutletPhone, placeholder: "+92 300 0000000" },
+          ].map(({ label, value, onChange, placeholder }) => (
+            <div key={label}>
+              <label className="block text-xs font-mono uppercase tracking-widest text-smoke mb-1.5">{label}</label>
+              <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+                className="w-full bg-void border border-ash rounded-xl px-4 py-2.5 text-cream text-sm outline-none focus:border-ember" />
             </div>
-          </div>
-        </div>
-
-        {/* Auth & Session Card — full width */}
-        <div className="bg-glass border border-ash rounded-2xl p-6 md:col-span-2">
-          <p className="text-[10px] font-mono uppercase tracking-widest text-smoke mb-6">
-            Auth &amp; Session
-          </p>
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {[
-              {
-                icon: Key,
-                label: "Auth Method",
-                value: "SHA-256 passphrase cookie",
-              },
-              {
-                icon: Shield,
-                label: "Kitchen Cookie",
-                value: "pizza314_kitchen_auth",
-              },
-              {
-                icon: Shield,
-                label: "Admin Cookie",
-                value: "pizza314_admin_auth",
-              },
-              {
-                icon: Lock,
-                label: "Protected Routes",
-                value: "/kitchen  ·  /admin",
-              },
-              {
-                icon: Globe,
-                label: "Public Routes",
-                value: "/table/[id]  ·  /",
-              },
-              {
-                icon: Globe,
-                label: "Middleware Runtime",
-                value: "Edge (Vercel)",
-              },
-            ].map(({ icon: Icon, label, value }) => (
-              <div key={label} className="bg-void/50 rounded-xl px-4 py-3.5 flex gap-3 items-start">
-                <Icon className="w-3.5 h-3.5 text-smoke mt-0.5 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[9px] font-mono uppercase tracking-widest text-smoke mb-1.5">
-                    {label}
-                  </p>
-                  <p className="text-xs font-mono text-cream/80 break-all">{value}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+          ))}
+          <label className="flex items-center gap-3 cursor-pointer">
+            <span className="relative inline-block">
+              <input type="checkbox" checked={autoConfirm} onChange={e => setAutoConfirm(e.target.checked)} className="sr-only" />
+              <span className={`block w-10 h-6 rounded-full transition-colors ${autoConfirm ? "bg-ember" : "bg-ash"}`} />
+              <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-void rounded-full shadow transition-transform ${autoConfirm ? "translate-x-4" : ""}`} />
+            </span>
+            <span className="text-sm text-cream">Auto-confirm orders <span className="text-smoke">(skip PENDING step)</span></span>
+          </label>
+          <button onClick={saveOutlet} disabled={savingOutlet}
+            className="w-full py-3 rounded-xl forno-cta text-void font-semibold text-sm disabled:opacity-40">
+            {savingOutlet ? "Saving…" : "Save Outlet Settings"}
+          </button>
+        </section>
+      )}
     </div>
   );
 }
