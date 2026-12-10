@@ -4,8 +4,9 @@
 // Multi-tenant, menu-flexible model replacing the pizza-specific schema.
 // See docs/SCHEMA_DESIGN.md for full design decisions.
 //
-// Default: Supabase PostgreSQL (free tier)
-// Fallback: change provider to "sqlite" and DATABASE_URL to "file:./prisma/dev.db"
+// Local dev: PostgreSQL (see .env for DATABASE_URL)
+// Fallback: change provider to "sqlite", set DATABASE_URL="file:./prisma/dev.db",
+//           and replace all enum fields with String + Json fields with String
 // ═══════════════════════════════════════════════════════════════════════════
 
 generator client {

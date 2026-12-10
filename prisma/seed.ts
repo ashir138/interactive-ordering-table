@@ -6,7 +6,7 @@
 // Run with: npm run db:seed
 // Idempotent: wipes all data and rebuilds from scratch each run.
 
-import { PrismaClient, UserRole, OrderStatus, OrderType, BillStatus, PaymentMethod } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 import crypto from "crypto";
 
 const db = new PrismaClient();
@@ -112,7 +112,7 @@ async function main() {
       email: "owner@fornopizza.com",
       passwordHash: hashPassword("demo1234"),
       name: "Hassan Raza",
-      role: UserRole.OWNER,
+      role: "OWNER",
     },
   });
   await db.user.create({
@@ -121,7 +121,7 @@ async function main() {
       email: "kitchen@fornopizza.com",
       passwordHash: hashPassword("demo1234"),
       name: "Chef Bilal",
-      role: UserRole.KITCHEN_STAFF,
+      role: "KITCHEN_STAFF",
     },
   });
   await db.user.create({
@@ -130,7 +130,7 @@ async function main() {
       email: "waiter@fornopizza.com",
       passwordHash: hashPassword("demo1234"),
       name: "Usman Ali",
-      role: UserRole.WAITER,
+      role: "WAITER",
     },
   });
 
@@ -484,8 +484,8 @@ async function main() {
       outletId: fornoOutlet.id,
       tableId: fornoTables[0].id,
       orderNumber: 1,
-      orderType: OrderType.DINE_IN,
-      status: OrderStatus.SERVED,
+      orderType: "DINE_IN",
+      status: "SERVED",
       totalPrice: calcTotal([
         { price: classicDough.basePrice, qty: 1, modAdj: 0 },
         { price: tomatoSauce.basePrice, qty: 1, modAdj: 0 },
@@ -516,8 +516,8 @@ async function main() {
       outletId: fornoOutlet.id,
       tableId: fornoTables[1].id,
       orderNumber: 2,
-      orderType: OrderType.DINE_IN,
-      status: OrderStatus.SERVED,
+      orderType: "DINE_IN",
+      status: "SERVED",
       totalPrice: calcTotal([
         { price: wheatCrust.basePrice, qty: 1, modAdj: 200 },
         { price: bbqSauce.basePrice,   qty: 1, modAdj: 0 },
@@ -546,8 +546,8 @@ async function main() {
       outletId: fornoOutlet.id,
       tableId: fornoTables[2].id,
       orderNumber: 3,
-      orderType: OrderType.DINE_IN,
-      status: OrderStatus.READY,
+      orderType: "DINE_IN",
+      status: "READY",
       totalPrice: calcTotal([
         { price: cauliflowerCrust.basePrice, qty: 1, modAdj: 0 },
         { price: spicySauce.basePrice, qty: 1, modAdj: 0 },
@@ -578,8 +578,8 @@ async function main() {
       outletId: fornoOutlet.id,
       tableId: fornoTables[3].id,
       orderNumber: 4,
-      orderType: OrderType.DINE_IN,
-      status: OrderStatus.PREPARING,
+      orderType: "DINE_IN",
+      status: "PREPARING",
       totalPrice: calcTotal([
         { price: classicDough.basePrice, qty: 1, modAdj: -100 },
         { price: tomatoSauce.basePrice,  qty: 1, modAdj: 0 },
@@ -610,8 +610,8 @@ async function main() {
       outletId: fornoOutlet.id,
       tableId: fornoTables[4].id,
       orderNumber: 5,
-      orderType: OrderType.DINE_IN,
-      status: OrderStatus.CONFIRMED,
+      orderType: "DINE_IN",
+      status: "CONFIRMED",
       totalPrice: calcTotal([
         { price: wheatCrust.basePrice,    qty: 1, modAdj: 0 },
         { price: bbqSauce.basePrice,      qty: 1, modAdj: 0 },
@@ -642,8 +642,8 @@ async function main() {
       outletId: fornoOutlet.id,
       tableId: fornoTables[5].id,
       orderNumber: 6,
-      orderType: OrderType.DINE_IN,
-      status: OrderStatus.PENDING,
+      orderType: "DINE_IN",
+      status: "PENDING",
       totalPrice: calcTotal([
         { price: classicDough.basePrice, qty: 1, modAdj: 200 },
         { price: spicySauce.basePrice,   qty: 1, modAdj: 0 },
@@ -676,8 +676,8 @@ async function main() {
       outletId: fornoOutlet.id,
       tableId: fornoTables[0].id,
       orderNumber: 7,
-      orderType: OrderType.DINE_IN,
-      status: OrderStatus.CANCELLED,
+      orderType: "DINE_IN",
+      status: "CANCELLED",
       totalPrice: round2(classicDough.basePrice + tomatoSauce.basePrice),
       createdAt: new Date("2026-12-10T08:00:00.000Z"),
       items: {
@@ -694,8 +694,8 @@ async function main() {
       outletId: fornoOutlet.id,
       tableId: fornoTables[1].id,
       orderNumber: 8,
-      orderType: OrderType.TAKEAWAY,
-      status: OrderStatus.SERVED,
+      orderType: "TAKEAWAY",
+      status: "SERVED",
       totalPrice: calcTotal([
         { price: classicDough.basePrice, qty: 1, modAdj: 0 },
         { price: tomatoSauce.basePrice,  qty: 1, modAdj: 0 },
@@ -804,7 +804,7 @@ async function main() {
       email: "owner@chaibites.com",
       passwordHash: hashPassword("demo1234"),
       name: "Fatima Malik",
-      role: UserRole.OWNER,
+      role: "OWNER",
     },
   });
   await db.user.create({
@@ -813,7 +813,7 @@ async function main() {
       email: "staff@chaibites.com",
       passwordHash: hashPassword("demo1234"),
       name: "Zara Ahmed",
-      role: UserRole.WAITER,
+      role: "WAITER",
     },
   });
 
@@ -1051,8 +1051,8 @@ async function main() {
       outletId: chaiOutlet.id,
       tableId: chaiTables[0].id,
       orderNumber: 1,
-      orderType: OrderType.DINE_IN,
-      status: OrderStatus.SERVED,
+      orderType: "DINE_IN",
+      status: "SERVED",
       totalPrice: round2(latte.basePrice + croissant.basePrice),
       totalCals: 470,
       createdAt: new Date("2026-12-10T09:00:00.000Z"),
@@ -1080,8 +1080,8 @@ async function main() {
       outletId: chaiOutlet.id,
       tableId: chaiTables[1].id,
       orderNumber: 2,
-      orderType: OrderType.DINE_IN,
-      status: OrderStatus.SERVED,
+      orderType: "DINE_IN",
+      status: "SERVED",
       totalPrice: round2(cappuccino.basePrice + 80 + clubSandwich.basePrice),
       totalCals: 610,
       createdAt: new Date("2026-12-10T09:20:00.000Z"),
@@ -1109,8 +1109,8 @@ async function main() {
       outletId: chaiOutlet.id,
       tableId: chaiTables[2].id,
       orderNumber: 3,
-      orderType: OrderType.DINE_IN,
-      status: OrderStatus.PREPARING,
+      orderType: "DINE_IN",
+      status: "PREPARING",
       totalPrice: round2(karak.basePrice * 2 + icedLatte.basePrice),
       totalCals: 380,
       createdAt: new Date("2026-12-10T10:00:00.000Z"),
@@ -1147,8 +1147,8 @@ async function main() {
       outletId: chaiOutlet.id,
       tableId: chaiTables[3].id,
       orderNumber: 4,
-      orderType: OrderType.DINE_IN,
-      status: OrderStatus.PENDING,
+      orderType: "DINE_IN",
+      status: "PENDING",
       totalPrice: round2(cappuccino.basePrice),
       totalCals: 130,
       createdAt: new Date("2026-12-10T10:10:00.000Z"),
@@ -1174,8 +1174,8 @@ async function main() {
       outletId: chaiOutlet.id,
       tableId: chaiTables[0].id,
       orderNumber: 5,
-      orderType: OrderType.TAKEAWAY,
-      status: OrderStatus.CONFIRMED,
+      orderType: "TAKEAWAY",
+      status: "CONFIRMED",
       totalPrice: round2(latte.basePrice + 80 + clubSandwich.basePrice),
       totalCals: 670,
       createdAt: new Date("2026-12-10T10:12:00.000Z"),
