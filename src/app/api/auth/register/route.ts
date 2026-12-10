@@ -60,8 +60,8 @@ export async function POST(req: NextRequest) {
   const slug = await uniqueSlug(cleanRestaurantName);
   const passwordHash = await hashPassword(password as string);
 
-  // Create restaurant + outlet + owner + 5 tables atomically
-  const restaurant = await prisma.$transaction(async (tx) => {
+  // Create restaurant + outlet + owner + 5 tables atomically — return all needed data
+  const { restaurant, user } = await prisma.$transaction(async (tx) => {
     const r = await tx.restaurant.create({
       data: {
         name: cleanRestaurantName,
@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    await tx.user.create({
+    const u = await tx.user.create({
       data: {
         restaurantId: r.id,
         email: cleanEmail,
@@ -87,6 +87,7 @@ export async function POST(req: NextRequest) {
         name: cleanName,
         role: "OWNER",
       },
+      select: { id: true, name: true, email: true, role: true },
     });
 
     await Promise.all(
@@ -97,16 +98,11 @@ export async function POST(req: NextRequest) {
       ),
     );
 
-    return r;
-  });
-
-  const user = await prisma.user.findUnique({
-    where: { email: cleanEmail },
-    select: { id: true, name: true, email: true, role: true, restaurantId: true },
+    return { restaurant: r, user: u };
   });
 
   const token = signJWT({
-    userId: user!.id,
+    userId: user.id,
     restaurantId: restaurant.id,
     restaurantSlug: slug,
     role: "OWNER",
@@ -116,7 +112,7 @@ export async function POST(req: NextRequest) {
     {
       success: true,
       data: {
-        user: { id: user!.id, name: user!.name, email: user!.email, role: user!.role },
+        user: { id: user.id, name: user.name, email: user.email, role: user.role },
         restaurant: { id: restaurant.id, name: restaurant.name, slug },
         redirectTo: `/${slug}/admin`,
       },

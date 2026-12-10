@@ -33,11 +33,12 @@ export async function POST(req: NextRequest) {
     include: { restaurant: { select: { id: true, name: true, slug: true } } },
   });
 
-  // Use a constant-time-ish path: always call verifyPassword even if no user found
-  const dummyHash = "$2a$12$invalidhashformissinguser000000000000000000000000000000";
+  // Always run bcrypt — prevents timing-based user enumeration.
+  // The dummy hash is a real bcrypt hash of a random string so compare() runs the full algorithm.
+  const DUMMY_HASH = "$2a$12$6iy4Hj7zQ5LJ4RxHIpUKOuWvjGfaLH3mQwKqEiXVRosdHe3TfXfUS";
   const passwordMatch = user
     ? await verifyPassword(password as string, user.passwordHash)
-    : await verifyPassword(password as string, dummyHash).then(() => false);
+    : await verifyPassword(password as string, DUMMY_HASH).then(() => false);
 
   if (!user || !passwordMatch) {
     return fail("Invalid email or password", [], 401);
