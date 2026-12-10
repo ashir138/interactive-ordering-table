@@ -37,7 +37,7 @@ export async function PATCH(req: NextRequest) {
       ...(u.logoUrl !== undefined && { logoUrl: u.logoUrl as string | null }),
       ...(typeof u.currency === "string" && { currency: u.currency }),
       ...(typeof u.taxRate === "number" && { taxRate: Math.max(0, Math.min(1, u.taxRate)) }),
-      ...(u.theme !== undefined && { theme: u.theme }),
+      ...(u.theme !== undefined && u.theme !== null && { theme: u.theme as Record<string, string> }),
     },
   });
 

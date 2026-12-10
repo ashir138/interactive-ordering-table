@@ -11,7 +11,9 @@ function base64urlDecode(str: string): Uint8Array {
     "=",
   );
   const binary = atob(padded);
-  return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  const arr = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) arr[i] = binary.charCodeAt(i);
+  return arr;
 }
 
 export async function verifyJWTEdge(
@@ -36,7 +38,8 @@ export async function verifyJWTEdge(
 
     const sigBytes = base64urlDecode(signature);
     const data = new TextEncoder().encode(`${header}.${payload}`);
-    const valid = await crypto.subtle.verify("HMAC", key, sigBytes, data);
+    // Cast needed: TypeScript's Uint8Array generic is ArrayBufferLike, but Web Crypto expects ArrayBuffer
+    const valid = await crypto.subtle.verify("HMAC", key, sigBytes as unknown as ArrayBuffer, data);
     if (!valid) return null;
 
     const decoded = JSON.parse(

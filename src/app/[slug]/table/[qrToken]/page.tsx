@@ -62,8 +62,8 @@ export default async function TablePage({ params }: Props) {
   const context: TableContext = {
     table: { id: table.id, number: table.number, label: table.label, isActive: table.isActive },
     outlet: { id: table.outlet.id, name: table.outlet.name, autoConfirmOrders: table.outlet.autoConfirmOrders },
-    restaurant: table.outlet.restaurant as TableContext["restaurant"],
-    categories: flatCategories as TableContext["categories"],
+    restaurant: table.outlet.restaurant as unknown as TableContext["restaurant"],
+    categories: flatCategories as unknown as TableContext["categories"],
   };
 
   const theme = table.outlet.restaurant.theme as RestaurantTheme | null;
