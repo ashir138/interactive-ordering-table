@@ -11,6 +11,7 @@ interface Props {
   orderNumber: number;
   status: OrderStatus;
   restaurantId: string;
+  restaurantSlug: string;
   tableId: string;
   restaurantName: string;
   tableLabel: string;
@@ -26,7 +27,7 @@ const STATUS_MESSAGES: Record<OrderStatus, string> = {
   CANCELLED: "Your order was cancelled.",
 };
 
-export default function WaitingPhase({ orderId, orderNumber, status, restaurantId, tableId, restaurantName, tableLabel, onStatusUpdate }: Props) {
+export default function WaitingPhase({ orderId, orderNumber, status, restaurantId, restaurantSlug, tableId, restaurantName, tableLabel, onStatusUpdate }: Props) {
   const [currentStatus, setCurrentStatus] = useState<OrderStatus>(status);
   const [toasts, setToasts] = useState<string[]>([]);
   const [gamesVisible, setGamesVisible] = useState(true);
@@ -59,8 +60,7 @@ export default function WaitingPhase({ orderId, orderNumber, status, restaurantI
     const pollId = setInterval(async () => {
       if (socket.connected) return;
       try {
-        const res = await fetch(`/api/r/${restaurantId}/orders/${orderId}`);
-        // Note: restaurantId here is used as slug proxy; in a real setup we'd pass slug too
+        const res = await fetch(`/api/r/${restaurantSlug}/orders/${orderId}`);
         const data = await res.json();
         if (data.success && data.data.status !== currentStatus) {
           setCurrentStatus(data.data.status);
@@ -77,7 +77,7 @@ export default function WaitingPhase({ orderId, orderNumber, status, restaurantI
       clearInterval(pollId);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orderId, restaurantId, tableId]);
+  }, [orderId, restaurantId, restaurantSlug, tableId]);
 
   // Auto-dismiss toasts after 4s
   useEffect(() => {

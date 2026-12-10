@@ -143,6 +143,7 @@ export default function OrderingExperience({ context }: Props) {
         orderNumber={orderNumber!}
         status={orderStatus}
         restaurantId={restaurant.id}
+        restaurantSlug={restaurant.slug}
         tableId={table.id}
         restaurantName={restaurant.name}
         tableLabel={table.label ?? `Table ${table.number}`}

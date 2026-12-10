@@ -1,99 +1,119 @@
 "use client";
 
-import { useRef, useEffect } from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
-import gsap from "gsap";
-import type { Order } from "@/types";
-import UrgencyBar from "./UrgencyBar";
+import { X } from "lucide-react";
+import type { KitchenOrder } from "./KitchenBoard";
+import { CANCELLABLE_STATUSES, STATUS_SEQUENCE } from "@/types";
+import type { OrderStatus } from "@/types";
 
-interface OrderCardProps {
-  order: Order;
-  onAdvance: (id: number) => void;
+interface Props {
+  order: KitchenOrder;
+  onAdvance: (id: string) => void;
+  onCancel: (id: string) => void;
 }
 
-export default function OrderCard({ order, onAdvance }: OrderCardProps) {
-  const cardRef = useRef<HTMLDivElement>(null);
-  const isServed = order.status === "SERVED";
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
-    id: order.id,
-    disabled: isServed,
-  });
+function timeAgo(dateStr: string): string {
+  const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  return `${Math.floor(diff / 3600)}h ago`;
+}
 
-  // Combine dnd-kit setNodeRef with our cardRef
-  function refCallback(node: HTMLDivElement | null) {
-    setNodeRef(node);
-    (cardRef as React.MutableRefObject<HTMLDivElement | null>).current = node;
-  }
+const STATUS_COLORS: Record<OrderStatus, string> = {
+  PENDING:   "text-status-new border-status-new/30 bg-status-new/5",
+  CONFIRMED: "text-status-preparing border-status-preparing/30 bg-status-preparing/5",
+  PREPARING: "text-status-baking border-status-baking/30 bg-status-baking/5",
+  READY:     "text-status-ready border-status-ready/30 bg-status-ready/5",
+  SERVED:    "text-smoke border-ash bg-void",
+  CANCELLED: "text-red-400 border-red-500/30 bg-red-500/5",
+};
 
-  useEffect(() => {
-    const el = cardRef.current;
-    if (!el) return;
-    gsap.fromTo(el, { y: -20, opacity: 0 }, { y: 0, opacity: 1, duration: 0.35, ease: "power2.out" });
-  }, []);
+export default function OrderCard({ order, onAdvance, onCancel }: Props) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: order.id });
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-  };
+  const canAdvance = STATUS_SEQUENCE.indexOf(order.status) < STATUS_SEQUENCE.length - 1
+    && order.status !== "CANCELLED";
+  const canCancel = CANCELLABLE_STATUSES.includes(order.status);
 
-  const ingredientNames = order.layers
-    .map((l) => l.menuItem.name)
-    .join(", ");
-
-  const isReady = order.status === "READY";
+  const style = transform ? { transform: `translate3d(${transform.x}px,${transform.y}px,0)` } : undefined;
 
   return (
     <div
-      ref={refCallback}
+      ref={setNodeRef}
       style={style}
-      {...(!isServed ? listeners : {})}
-      {...(!isServed ? attributes : {})}
       data-order-id={order.id}
-      className={`
-        rounded-lg border p-3 bg-glass select-none transition-all
-        ${isServed
-          ? "opacity-50 cursor-default border-ash/50"
-          : isDragging
-            ? "scale-[1.03] shadow-2xl border-ember z-50 opacity-90 cursor-grabbing"
-            : "cursor-grab active:cursor-grabbing border-ash"
-        }
-        ${isReady ? "glow-ready border-status-ready" : ""}
-      `}
+      className={`bg-void border rounded-2xl p-4 flex flex-col gap-3 cursor-grab active:cursor-grabbing select-none
+        ${isDragging ? "opacity-50 shadow-2xl scale-105" : ""}
+        ${STATUS_COLORS[order.status]}`}
+      {...attributes}
+      {...listeners}
     >
-      {/* Header */}
-      <p className="font-mono text-smoke text-xs mb-1">
-        #{order.id} · TABLE {order.tableId}
-      </p>
-
-      {/* Urgency bar — hide for served */}
-      {!isServed && <UrgencyBar createdAt={order.createdAt} />}
-
-      {/* Ingredient list */}
-      <p className="text-xs text-smoke line-clamp-2 mb-2">{ingredientNames}</p>
-
-      {/* Footer */}
-      <div className="flex items-center justify-between">
-        <span className="font-mono text-ember text-sm font-semibold">
-          ${order.totalPrice.toFixed(2)}
-        </span>
-        {!isServed && (
+      {/* Top row: order number + time + cancel */}
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <span className="text-2xl font-bold font-mono text-cream">
+            #{String(order.orderNumber).padStart(3, "0")}
+          </span>
+          <div className="flex items-center gap-2 mt-0.5">
+            <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full border ${order.orderType === "TAKEAWAY" ? "text-cheese border-cheese/30" : "text-smoke border-ash"}`}>
+              {order.orderType === "TAKEAWAY" ? "Take Away" : order.table?.label ?? `Table ${order.table?.number ?? "?"}`}
+            </span>
+            <span className="text-[10px] font-mono text-smoke">{timeAgo(order.createdAt)}</span>
+          </div>
+        </div>
+        {canCancel && (
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onAdvance(order.id);
-            }}
-            className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-ash text-foreground/80 hover:bg-ember hover:text-void transition-colors focus:outline-none focus:ring-1 focus:ring-ember"
-            aria-label={`Advance order ${order.id}`}
+            onClick={(e) => { e.stopPropagation(); onCancel(order.id); }}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="text-smoke hover:text-red-400 transition-colors shrink-0 mt-0.5"
+            aria-label="Cancel order"
           >
-            Advance →
+            <X className="w-4 h-4" />
           </button>
         )}
-        {isServed && (
-          <span className="text-[11px] font-mono text-smoke/60 px-2.5 py-1">
-            ✓ Done
-          </span>
-        )}
       </div>
+
+      {/* Items */}
+      <ul className="space-y-1.5">
+        {order.items.map((item) => (
+          <li key={item.id} className="text-xs text-cream">
+            <div className="flex items-start gap-1.5">
+              <span className="font-mono text-smoke shrink-0">{item.quantity}×</span>
+              <div>
+                <span className="font-medium">{item.menuItem.name}</span>
+                {item.modifiers.length > 0 && (
+                  <p className="text-[10px] text-smoke mt-0.5">
+                    {item.modifiers.map((m) => m.modifier.name).join(", ")}
+                  </p>
+                )}
+                {item.notes && (
+                  <p className="text-[10px] text-cheese/90 mt-0.5 bg-cheese/10 border border-cheese/20 rounded px-1.5 py-0.5">
+                    ⚑ {item.notes}
+                  </p>
+                )}
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      {/* Order notes */}
+      {order.notes && (
+        <p className="text-[10px] text-cheese/80 bg-cheese/10 border border-cheese/20 rounded-lg px-2 py-1.5">
+          ⚑ {order.notes}
+        </p>
+      )}
+
+      {/* Advance button */}
+      {canAdvance && (
+        <button
+          onClick={(e) => { e.stopPropagation(); onAdvance(order.id); }}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="w-full py-2 rounded-xl bg-ember/15 border border-ember/30 text-ember text-xs font-semibold hover:bg-ember/25 transition-colors"
+        >
+          Advance →
+        </button>
+      )}
     </div>
   );
 }

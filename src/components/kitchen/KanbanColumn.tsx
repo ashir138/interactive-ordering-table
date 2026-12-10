@@ -1,86 +1,70 @@
 "use client";
 
 import { useDroppable } from "@dnd-kit/core";
-import type { Order, OrderStatus } from "@/types";
 import OrderCard from "./OrderCard";
-import EmptyColumnState from "./EmptyColumnState";
+import type { KitchenOrder } from "./KitchenBoard";
+import type { OrderStatus } from "@/types";
 
-const STATUS_LABELS: Record<OrderStatus, string> = {
-  NEW:       "New",
-  PREPARING: "Preparing",
-  BAKING:    "Baking",
-  READY:     "Ready",
-  SERVED:    "Served",
-};
-
-const STATUS_COLORS: Record<OrderStatus, string> = {
-  NEW:       "hsl(260 70% 65%)",
-  PREPARING: "hsl(200 85% 55%)",
-  BAKING:    "hsl(38 95% 55%)",
-  READY:     "hsl(142 70% 45%)",
-  SERVED:    "hsl(240 5% 40%)",
-};
-
-const STATUS_GLOW: Record<string, string> = {
-  NEW:       "glow-new",
-  PREPARING: "glow-baking",   // closest available token
-  BAKING:    "glow-baking",
-  READY:     "glow-ready",
-  SERVED:    "",
-};
-
-interface KanbanColumnProps {
+interface Props {
   status: OrderStatus;
-  orders: Order[];
-  onAdvance: (id: number) => void;
+  orders: KitchenOrder[];
+  onAdvance: (id: string) => void;
+  onCancel: (id: string) => void;
 }
 
-export default function KanbanColumn({ status, orders, onAdvance }: KanbanColumnProps) {
-  const isServed = status === "SERVED";
-  // SERVED column accepts drops (drag READY → SERVED is valid), but is not a drag source
-  const { setNodeRef, isOver } = useDroppable({ id: status });
+const STATUS_LABELS: Record<OrderStatus, string> = {
+  PENDING:   "Incoming",
+  CONFIRMED: "Confirmed",
+  PREPARING: "Preparing",
+  READY:     "Ready",
+  SERVED:    "Served",
+  CANCELLED: "Cancelled",
+};
+
+const COLUMN_ACCENT: Record<OrderStatus, string> = {
+  PENDING:   "border-t-status-new",
+  CONFIRMED: "border-t-status-preparing",
+  PREPARING: "border-t-status-baking",
+  READY:     "border-t-status-ready",
+  SERVED:    "border-t-smoke",
+  CANCELLED: "border-t-red-500",
+};
+
+export default function KanbanColumn({ status, orders, onAdvance, onCancel }: Props) {
+  const { isOver, setNodeRef } = useDroppable({ id: status });
 
   return (
     <div
       ref={setNodeRef}
-      className={`
-        flex flex-col flex-1 min-w-0 rounded-xl border overflow-hidden transition-all
-        ${isServed
-          ? "bg-void/20 border-ash/40 opacity-80"
-          : isOver
-            ? `bg-glass/50 ${STATUS_GLOW[status]} border-opacity-60`
-            : "bg-glass/50 border-ash"
-        }
-      `}
+      className={`flex flex-col gap-2 w-64 shrink-0 bg-glass border border-ash rounded-2xl overflow-hidden transition-colors
+        ${isOver ? "border-ember/50 bg-ember/5" : ""}`}
     >
       {/* Column header */}
-      <div
-        className="px-4 py-3 border-b shrink-0"
-        style={{ borderColor: STATUS_COLORS[status] }}
-      >
+      <div className={`px-4 py-3 border-b border-ash border-t-2 ${COLUMN_ACCENT[status]}`}>
         <div className="flex items-center justify-between">
-          <span
-            className={`uppercase tracking-widest text-[11px] font-semibold
-              ${isServed ? "text-smoke/60" : "text-smoke"}`}
-          >
+          <p className="text-xs font-semibold text-cream uppercase tracking-wider">
             {STATUS_LABELS[status]}
-          </span>
-          <span
-            className="text-[11px] font-bold px-2 py-0.5 rounded-full text-void"
-            style={{ backgroundColor: STATUS_COLORS[status] }}
-          >
+          </p>
+          <span className="text-[10px] font-mono text-smoke bg-ash/50 rounded-full px-2 py-0.5">
             {orders.length}
           </span>
         </div>
       </div>
 
       {/* Cards */}
-      <div className="flex flex-col gap-2 p-3 overflow-y-auto flex-1 min-h-0">
+      <div className="flex flex-col gap-2 p-2 overflow-y-auto flex-1 min-h-[200px] max-h-[calc(100vh-10rem)]">
         {orders.length === 0 ? (
-          <EmptyColumnState />
+          <div className="flex items-center justify-center h-20 text-smoke/40">
+            <p className="text-[10px] font-mono uppercase tracking-wider">Empty</p>
+          </div>
         ) : (
           orders.map((order) => (
-            <OrderCard key={order.id} order={order} onAdvance={onAdvance} />
+            <OrderCard
+              key={order.id}
+              order={order}
+              onAdvance={onAdvance}
+              onCancel={onCancel}
+            />
           ))
         )}
       </div>
