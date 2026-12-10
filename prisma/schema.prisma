@@ -1,6 +1,12 @@
-// Pizza3.14 — Prisma schema
+// ═══════════════════════════════════════════════════════════════════════════
+// White-Label Restaurant SaaS — Prisma Schema (Phase 1 MVP)
+// ═══════════════════════════════════════════════════════════════════════════
+// Multi-tenant, menu-flexible model replacing the pizza-specific schema.
+// See docs/SCHEMA_DESIGN.md for full design decisions.
+//
 // Default: Supabase PostgreSQL (free tier)
 // Fallback: change provider to "sqlite" and DATABASE_URL to "file:./prisma/dev.db"
+// ═══════════════════════════════════════════════════════════════════════════
 
 generator client {
   provider = "prisma-client-js"
@@ -11,81 +17,323 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ---------------------------------------------------------------------------
-// Enums
-// ---------------------------------------------------------------------------
+// ─── Enums ────────────────────────────────────────────────────────────────
 
-enum LayerType {
-  BASE
-  SAUCE
-  CHEESE
-  TOPPING
+enum UserRole {
+  OWNER
+  MANAGER
+  KITCHEN_STAFF
+  WAITER
+  CASHIER
 }
 
 enum OrderStatus {
-  NEW
+  PENDING
+  CONFIRMED
   PREPARING
-  BAKING
   READY
   SERVED
+  CANCELLED
 }
 
-// ---------------------------------------------------------------------------
-// Models
-// ---------------------------------------------------------------------------
+enum OrderType {
+  DINE_IN
+  TAKEAWAY
+}
+
+enum BillStatus {
+  OPEN
+  CLOSED
+  PAID
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  OTHER
+}
+
+// ─── Tenancy ──────────────────────────────────────────────────────────────
+
+model Restaurant {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  logoUrl     String?
+  phone       String?
+  email       String?
+  currency    String   @default("PKR")
+  taxRate     Float    @default(0)
+  theme       Json?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  outlets        Outlet[]
+  users          User[]
+  menuCategories MenuCategory[]
+  modifierGroups ModifierGroup[]
+  feedbacks      Feedback[]
+}
+
+model Outlet {
+  id                String   @id @default(cuid())
+  restaurantId      String
+  name              String
+  address           String?
+  phone             String?
+  autoConfirmOrders Boolean  @default(true)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tables     Table[]
+  orders     Order[]
+
+  @@index([restaurantId])
+}
+
+model Table {
+  id        String   @id @default(cuid())
+  outletId  String
+  number    Int
+  label     String?
+  capacity  Int      @default(4)
+  qrToken   String   @unique @default(cuid())
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  outlet Outlet  @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  orders Order[]
+  bills  Bill[]
+
+  @@unique([outletId, number])
+  @@index([outletId])
+  @@index([qrToken])
+}
+
+// ─── Auth ─────────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  restaurantId String
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         UserRole
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId])
+}
+
+// ─── Menu ─────────────────────────────────────────────────────────────────
+
+model MenuCategory {
+  id           String  @id @default(cuid())
+  restaurantId String
+  name         String
+  description  String?
+  imageUrl     String?
+  sortOrder    Int     @default(0)
+  isActive     Boolean @default(true)
+
+  // Builder behavior — drives the customer-facing ordering UI
+  // displayMode: "grid" | "orbit" | "list"
+  isBuilderStep Boolean @default(false)
+  displayMode   String  @default("grid")
+  minItems      Int     @default(0)
+  maxItems      Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  items      MenuItem[]
+
+  @@index([restaurantId])
+}
 
 model MenuItem {
-  id          Int          @id @default(autoincrement())
+  id          String   @id @default(cuid())
+  categoryId  String
   name        String
-  layerType   LayerType
-  imageUrl    String
-  price       Float
-  calories    Int
-  protein     Float
-  fats        Float
-  carbs       Float
-  sortOrder   Int          @default(0)
-  isAvailable Boolean      @default(true)
-  createdAt   DateTime     @default(now())
+  description String?
+  basePrice   Float
+  imageUrl    String?
+  calories    Int?
+  protein     Float?
+  fats        Float?
+  carbs       Float?
+  sortOrder   Int      @default(0)
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  layers      OrderLayer[]
+  category       MenuCategory            @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  modifierGroups MenuItemModifierGroup[]
+  orderItems     OrderItem[]
+
+  @@index([categoryId])
 }
+
+model ModifierGroup {
+  id            String   @id @default(cuid())
+  restaurantId  String
+  name          String
+  isRequired    Boolean  @default(false)
+  minSelections Int      @default(0)
+  maxSelections Int      @default(1)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  restaurant Restaurant              @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  modifiers  Modifier[]
+  menuItems  MenuItemModifierGroup[]
+
+  @@index([restaurantId])
+}
+
+model Modifier {
+  id              String   @id @default(cuid())
+  modifierGroupId String
+  name            String
+  priceAdjustment Float    @default(0)
+  isAvailable     Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+
+  modifierGroup      ModifierGroup       @relation(fields: [modifierGroupId], references: [id], onDelete: Cascade)
+  orderItemModifiers OrderItemModifier[]
+
+  @@index([modifierGroupId])
+}
+
+model MenuItemModifierGroup {
+  id              String @id @default(cuid())
+  menuItemId      String
+  modifierGroupId String
+
+  menuItem      MenuItem      @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  modifierGroup ModifierGroup @relation(fields: [modifierGroupId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, modifierGroupId])
+}
+
+// ─── Orders ───────────────────────────────────────────────────────────────
 
 model Order {
-  id         Int          @id @default(autoincrement())
-  tableId    Int
-  status     OrderStatus  @default(NEW)
-  totalPrice Float
-  totalCals  Int
-  createdAt  DateTime     @default(now())
-  updatedAt  DateTime     @updatedAt
+  id          String      @id @default(cuid())
+  outletId    String
+  tableId     String?
+  billId      String?
+  orderNumber Int
+  orderType   OrderType   @default(DINE_IN)
+  status      OrderStatus @default(PENDING)
+  totalPrice  Float
+  totalCals   Int?
+  notes       String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
-  layers     OrderLayer[]
-  feedback   Feedback?
+  outlet   Outlet      @relation(fields: [outletId], references: [id])
+  table    Table?      @relation(fields: [tableId], references: [id])
+  bill     Bill?       @relation(fields: [billId], references: [id])
+  items    OrderItem[]
+  feedback Feedback?
+
+  @@index([outletId])
+  @@index([tableId])
+  @@index([billId])
+  @@index([status])
+  @@index([createdAt])
 }
 
-model OrderLayer {
-  id         Int      @id @default(autoincrement())
-  orderId    Int
-  menuItemId Int
-  // Server-assigned: BASE=0, SAUCE=1, CHEESE=2, TOPPING=3+n
-  zIndex     Int
+model OrderItem {
+  id         String   @id @default(cuid())
+  orderId    String
+  menuItemId String
+  quantity   Int      @default(1)
+  unitPrice  Float
+  notes      String?
   createdAt  DateTime @default(now())
 
-  order      Order    @relation(fields: [orderId],    references: [id])
-  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+  order     Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem  MenuItem            @relation(fields: [menuItemId], references: [id])
+  modifiers OrderItemModifier[]
+
+  @@index([orderId])
 }
 
-// Append-only — never UPDATE or DELETE rows in this table.
-model Feedback {
-  id          Int      @id @default(autoincrement())
-  orderId     Int      @unique
-  content     String
-  contentHash String   // SHA256(content)
-  prevHash    String   // blockHash of previous block, or "0" for genesis
-  timestamp   DateTime // ISO 8601 UTC — deterministic block timestamp
-  blockHash   String   // SHA256(prevHash + timestamp.toISOString() + contentHash)
-  createdAt   DateTime @default(now())
+model OrderItemModifier {
+  id              String   @id @default(cuid())
+  orderItemId     String
+  modifierId      String
+  priceAdjustment Float
+  createdAt       DateTime @default(now())
 
-  order       Order    @relation(fields: [orderId], references: [id])
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  modifier  Modifier  @relation(fields: [modifierId], references: [id])
+
+  @@index([orderItemId])
+}
+
+// ─── Billing ──────────────────────────────────────────────────────────────
+
+model Bill {
+  id             String     @id @default(cuid())
+  tableId        String
+  subtotal       Float
+  taxAmount      Float      @default(0)
+  discountAmount Float      @default(0)
+  totalAmount    Float
+  status         BillStatus @default(OPEN)
+  closedAt       DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  table    Table     @relation(fields: [tableId], references: [id])
+  orders   Order[]
+  payments Payment[]
+
+  @@index([tableId])
+  @@index([status])
+}
+
+model Payment {
+  id        String        @id @default(cuid())
+  billId    String
+  amount    Float
+  method    PaymentMethod
+  reference String?
+  createdAt DateTime      @default(now())
+
+  bill Bill @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  @@index([billId])
+}
+
+// ─── Feedback (blockchain-style chain, per-restaurant) ────────────────────
+
+model Feedback {
+  id           String   @id @default(cuid())
+  restaurantId String
+  orderId      String   @unique
+  content      String
+  contentHash  String
+  prevHash     String
+  timestamp    DateTime
+  blockHash    String
+  createdAt    DateTime @default(now())
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id])
+  order      Order      @relation(fields: [orderId], references: [id])
+
+  @@index([restaurantId])
 }
